@@ -1,0 +1,6 @@
+# data and weights are not versioned (see README: data access, checkpoints)
+data/raw/
+data/cache_256/
+checkpoints/*.pt
+__pycache__/
+*.pyc

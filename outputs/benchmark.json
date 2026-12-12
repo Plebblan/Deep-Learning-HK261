@@ -1,0 +1,115 @@
+{
+  "env": {
+    "torch": "2.14.1+cu126",
+    "timm": "1.0.31",
+    "python": "3.13.0",
+    "input": "3x224x224",
+    "gpu": "NVIDIA GeForce RTX 4050 Laptop GPU",
+    "cpu_threads": 4,
+    "protocol": "30 warm-up + 100 timed forward passes, median; CUDA synchronised before each timer read"
+  },
+  "models": {
+    "student": {
+      "timm_name": "mobilenetv3_large_100",
+      "params_M": 4.21,
+      "ckpt_MB": 16.3,
+      "runs": {
+        "gpu_bs1_fp32": {
+          "batch": 1,
+          "amp": false,
+          "median_ms": 14.614,
+          "p10_ms": 12.984,
+          "p90_ms": 30.761,
+          "throughput_img_s": 68.4,
+          "peak_mem_MB": 32.6
+        },
+        "gpu_bs1_amp": {
+          "batch": 1,
+          "amp": true,
+          "median_ms": 15.372,
+          "p10_ms": 14.654,
+          "p90_ms": 17.366,
+          "throughput_img_s": 65.1,
+          "peak_mem_MB": 33.1
+        },
+        "gpu_bs32_fp32": {
+          "batch": 32,
+          "amp": false,
+          "median_ms": 21.101,
+          "p10_ms": 20.626,
+          "p90_ms": 21.982,
+          "throughput_img_s": 1516.5,
+          "peak_mem_MB": 287.7
+        },
+        "gpu_bs32_amp": {
+          "batch": 32,
+          "amp": true,
+          "median_ms": 14.331,
+          "p10_ms": 13.554,
+          "p90_ms": 15.042,
+          "throughput_img_s": 2232.9,
+          "peak_mem_MB": 165.2
+        },
+        "cpu_bs1_fp32": {
+          "batch": 1,
+          "amp": false,
+          "median_ms": 20.239,
+          "p10_ms": 18.351,
+          "p90_ms": 22.595,
+          "throughput_img_s": 49.4
+        }
+      }
+    },
+    "teacher": {
+      "timm_name": "convnext_small",
+      "params_M": 49.46,
+      "ckpt_MB": 188.8,
+      "runs": {
+        "gpu_bs1_fp32": {
+          "batch": 1,
+          "amp": false,
+          "median_ms": 16.608,
+          "p10_ms": 14.666,
+          "p90_ms": 20.207,
+          "throughput_img_s": 60.2,
+          "peak_mem_MB": 213.0
+        },
+        "gpu_bs1_amp": {
+          "batch": 1,
+          "amp": true,
+          "median_ms": 26.869,
+          "p10_ms": 24.947,
+          "p90_ms": 29.438,
+          "throughput_img_s": 37.2,
+          "peak_mem_MB": 304.9
+        },
+        "gpu_bs32_fp32": {
+          "batch": 32,
+          "amp": false,
+          "median_ms": 177.424,
+          "p10_ms": 169.483,
+          "p90_ms": 183.356,
+          "throughput_img_s": 180.4,
+          "peak_mem_MB": 621.9
+        },
+        "gpu_bs32_amp": {
+          "batch": 32,
+          "amp": true,
+          "median_ms": 81.0,
+          "p10_ms": 80.604,
+          "p90_ms": 82.061,
+          "throughput_img_s": 395.1,
+          "peak_mem_MB": 473.3
+        },
+        "cpu_bs1_fp32": {
+          "batch": 1,
+          "amp": false,
+          "median_ms": 182.108,
+          "p10_ms": 150.603,
+          "p90_ms": 264.808,
+          "throughput_img_s": 5.5
+        }
+      }
+    }
+  }
+}

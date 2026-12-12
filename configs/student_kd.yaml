@@ -1,0 +1,8 @@
+# Student, plain KD (Hinton) from the fine-tuned teacher: the "existing method" baseline
+name: student_kd
+data: {splits_dir: data/splits, img_size: 224, batch_size: 32, num_workers: 4}
+model: {name: mobilenetv3_large_100, pretrained: true, drop_rate: 0.2}
+teacher: {name: convnext_small, ckpt: checkpoints/teacher_ce_seed0.pt}
+loss: {name: kd, alpha: 0.5, temperature: 4.0}
+train: {epochs: 30, lr: 1.0e-3, weight_decay: 0.01, warmup_epochs: 2, patience: 5}
+paths: {ckpt_dir: checkpoints, out_dir: outputs/results}

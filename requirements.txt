@@ -1,0 +1,11 @@
+# Tested with Python 3.13.0, torch 2.14.1 (CUDA 12.6), timm 1.0.31 (versions recorded in outputs/results/*.json).
+# Lower bounds below are what the code needs; for exact reproduction use the tested versions.
+torch>=2.1
+torchvision>=0.16
+timm>=0.9.12
+pandas
+scikit-learn
+pyyaml
+pillow
+matplotlib
+numpy

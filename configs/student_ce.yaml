@@ -1,0 +1,23 @@
+# Student, CE only (unmodified base model)
+name: student_ce
+data:
+  splits_dir: data/splits
+  img_size: 224
+  batch_size: 32
+  num_workers: 4
+model:
+  name: mobilenetv3_large_100
+  pretrained: true
+  drop_rate: 0.2
+loss:
+  name: ce
+  weight_power: 0.5   # only used by wce (sqrt inverse frequency)
+train:
+  epochs: 30
+  lr: 1.0e-3
+  weight_decay: 0.01
+  warmup_epochs: 2
+  patience: 5
+paths:
+  ckpt_dir: checkpoints
+  out_dir: outputs/results

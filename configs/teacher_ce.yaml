@@ -1,0 +1,23 @@
+# Teacher, fine-tuned with CE (upper bound)
+name: teacher_ce
+data:
+  splits_dir: data/splits
+  img_size: 224
+  batch_size: 8
+  num_workers: 4
+model:
+  name: convnext_small
+  pretrained: true
+  drop_rate: 0.2
+loss:
+  name: ce
+  weight_power: 0.5   # only used by wce (sqrt inverse frequency)
+train:
+  epochs: 20
+  lr: 1.0e-4
+  weight_decay: 0.01
+  warmup_epochs: 2
+  patience: 5
+paths:
+  ckpt_dir: checkpoints
+  out_dir: outputs/results
