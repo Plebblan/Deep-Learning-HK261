@@ -1,0 +1,303 @@
+% Springer LNCS report draft. Compile in Overleaf with the official LNCS template
+% (llncs.cls and splncs04.bst come with the template). Do not change margins or font sizes.
+% Red [TODO: ...] marks everything that still needs your input or numbers; search for "todo".
+\documentclass[runningheads]{llncs}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\KL}{\mathrm{KL}}
+\setlength{\emergencystretch}{3em}
+
+\begin{document}
+
+\title{Class-Aware Knowledge Distillation for Imbalanced Skin-Lesion Classification with a Compact Student}
+\titlerunning{Class-Aware KD for Skin-Lesion Classification}
+\author{Tran Le Duc An \and Pham Xuan Bac}
+\authorrunning{T.L.D. An and P.X. Bac}
+\institute{Faculty of Computer Science and Engineering, Ho Chi Minh City University of Technology (HCMUT), VNU-HCM, Ho Chi Minh City, Vietnam\\ \email{an.tranallegro@hcmut.edu.vn}, \email{bac.phamquaduong@hcmut.edu.vn}}
+\maketitle
+
+\begin{abstract}
+Skin-lesion datasets are strongly imbalanced, and models for cheap or mobile hardware must be small. We study how to distill a large teacher (ConvNeXt-Small, 49.5M parameters) into a compact student (MobileNetV3-Large, 4.2M parameters) on HAM10000 without letting the dominant melanocytic-nevus class drown out the rest. Our class-aware KD weights the distillation term of each training sample by a class weight derived from the training class frequencies, while the cross-entropy term stays unweighted. Under one fixed training budget, a lesion-level split and three seeds, it reaches a test macro-F1 of $0.749\pm0.021$, against $0.720\pm0.024$ for plain KD, $0.698\pm0.025$ for cross-entropy training and $0.695\pm0.005$ for class-weighted cross-entropy; it beats plain KD in all three paired seeds. Ablations show that the weights must act on the distillation term and not on the cross-entropy term, but they do not show that our default strength is optimal. A re-implementation of Balanced KD (BKD), the closest existing method, reaches a higher recall on rare classes but a much lower macro-F1 ($0.599$) in our setting, because it over-predicts them; this comparison is limited by our re-implementation. The student is $11.7\times$ smaller than the teacher and about $9\times$ faster on a CPU. The gain on the three rarest classes is within seed noise, so our supported claim is an overall macro-F1 and balanced-accuracy gain on a single dataset and split.
+\keywords{Knowledge distillation \and Class imbalance \and Dermoscopy \and HAM10000 \and Model compression}
+\end{abstract}
+
+\section{Introduction}
+Automated classification of dermoscopic images can support triage, but two properties of the data make it hard to train and deploy. First, the diagnostic classes are very unevenly represented: in HAM10000~\cite{tschandl2018}, melanocytic nevi make up about 67\% of the images and dermatofibroma only about 1\%. Models trained with plain cross-entropy then favor the frequent class~\cite{buda2018}. Second, the strongest models are large, while many deployment settings (clinic workstations, phones) call for compact ones.
+
+Knowledge distillation (KD)~\cite{hinton2015} addresses the second problem by training a small student on the softened outputs of a large teacher. Under class imbalance, however, the teacher itself is trained on skewed data, and its outputs on rare-class images are the part of its knowledge we would like the student to keep most faithfully. This motivates a simple question.
+
+\smallskip\noindent\textbf{Research question.} Can weighting the distillation term by the class of each training sample make a compact student retain more of the teacher's knowledge on under-represented lesion types than plain KD, under the same data, budget and student size?
+
+\smallskip\noindent\textbf{Hypothesis.} Under an identical training budget, class-aware KD improves the student's macro-F1 and balanced accuracy over plain KD, cross-entropy training and class-weighted cross-entropy, while the student keeps about $1/12$ of the teacher's parameters.
+
+\smallskip\noindent\textbf{Contributions.} We are explicit about novelty: weighting the distillation loss by class frequency belongs to an existing line of work on KD for long-tailed data (Sect.~\ref{sec:related}); in particular, BKD~\cite{zhang2023bkd} also keeps the classification loss unweighted and re-balances the distillation loss. Our contributions are therefore the following.
+\begin{enumerate}
+\item A sample-level class-aware KD loss (Sect.~\ref{sec:method}) that differs from BKD in where the weights act: on each sample's distillation term, according to its ground-truth class, instead of on the class axis of the teacher distribution.
+\item A controlled comparison on HAM10000 with a lesion-level split, one shared metric implementation, three seeds, and the baselines cross-entropy, class-weighted cross-entropy, plain KD and a re-implementation of BKD, with the teacher as a reference row.
+\item Ablations that separate which loss term is weighted and how strongly (Sect.~\ref{sec:ablation}), and an efficiency measurement of the student against the teacher.
+\end{enumerate}
+
+\section{Related Work}\label{sec:related}
+\textbf{Skin-lesion classification.} HAM10000~\cite{tschandl2018} and the ISIC 2018 challenge~\cite{codella2019} are the standard benchmarks for dermoscopic classification into seven diagnostic categories. We use HAM10000 because its imbalance is strong but not extreme, and because it provides lesion identifiers that allow a leakage-free split.
+
+\smallskip\noindent\textbf{Class imbalance.} Common remedies re-sample the data or re-weight the loss. Examples are the effective-number class-balanced loss~\cite{cui2019} and the focal loss~\cite{lin2017}; see~\cite{buda2018} for a systematic study. Re-weighting the classification loss can trade accuracy on frequent classes for rare ones, which is what we observe for class-weighted cross-entropy.
+
+\smallskip\noindent\textbf{Knowledge distillation.} Response-based KD~\cite{hinton2015} mixes the hard-label loss with a temperature-scaled KL divergence to the teacher's output distribution. A teacher trained on imbalanced data is biased toward frequent classes, and plain KD can transfer that bias.
+
+\smallskip\noindent\textbf{KD under imbalance.} BKD~\cite{zhang2023bkd} combines an instance-balanced cross-entropy with a class-balanced distillation loss, weighting the teacher distribution by the effective number of samples, and evaluates it on long-tailed natural-image benchmarks with same-architecture teachers. LTKD~\cite{kim2025ltkd} decomposes the KL term into group-level and within-group parts and re-balances both, for teacher--student pairs of different sizes. Other work uses virtual examples~\cite{he2021dive} or relational subsets for long-tailed retinal disease recognition~\cite{ju2021}. Closer to our domain, SSD-KD~\cite{wang2022ssdkd} distils a ResNet50 teacher into a MobileNetV2 student on ISIC~2019 and, to cope with imbalance, replaces the cross-entropy term by an inverse-frequency weighted one, leaving the distillation term unweighted; this is the opposite placement of the class weights to ours, and the CE-weighted variant of our ablation (Sect.~\ref{sec:ablation}) is the closest counterpart. Islam et al.~\cite{islam2024kdskin} distil a fusion of a vision transformer and two CNNs into a very small student for benign-versus-malignant classification on HAM10000 and report accuracy; the many-class, imbalance-aware setting is not their focus.
+
+\smallskip\noindent\textbf{Our position.} We study a much simpler per-sample weighting, in a medical setting with moderate imbalance (7 classes, about 66:1 in the training set), with a different-sized teacher and student. We do not claim a new family of methods; the value of the work lies in the careful comparison and in the ablations that show which part of the loss matters.
+
+\section{Method}\label{sec:method}
+Let $x$ be an image with label $y\in\{1,\dots,C\}$, $C=7$. The teacher and student produce logits $z^T$ and $z^S$. With temperature $\tau$, let $p^T=\mathrm{softmax}(z^T/\tau)$ and $p^S=\mathrm{softmax}(z^S/\tau)$. We write $\tau$ for the temperature to avoid a clash with the teacher superscript.
+
+\smallskip\noindent\textbf{Plain KD}~\cite{hinton2015}, averaged over a batch $\mathcal{B}$:
+\begin{equation}
+\mathcal{L}_{\mathrm{KD}} = (1-\alpha)\,\overline{\mathrm{CE}(z^S_i,y_i)} + \alpha\,\tau^{2}\,\overline{\KL\!\left(p^T_i\,\Vert\,p^S_i\right)} .
+\end{equation}
+
+\smallskip\noindent\textbf{Class weights.} Let $n_c$ be the number of training images of class $c$ (training counts only). We use $w_c \propto n_c^{-\rho}$, normalised so that $\frac{1}{C}\sum_c w_c = 1$. We take $\rho=0.5$ (square-root inverse frequency) as default, which gives weights between $0.24$ (nevus) and $1.95$ (dermatofibroma), a ratio of about $8$; $\rho=1$ would give a ratio of about $66$.
+
+\smallskip\noindent\textbf{Class-aware KD (ours).} The KD term of sample $i$ is weighted by $w_{y_i}$, using a weighted mean so that the loss scale stays comparable to plain KD:
+\begin{equation}
+\mathcal{L}_{\mathrm{CA\text{-}KD}} = (1-\alpha)\,\overline{\mathrm{CE}(z^S_i,y_i)} + \alpha\,\tau^{2}\,\frac{\sum_{i\in\mathcal{B}} w_{y_i}\,\KL\!\left(p^T_i\,\Vert\,p^S_i\right)}{\sum_{i\in\mathcal{B}} w_{y_i}} .
+\end{equation}
+The cross-entropy term is unweighted, so the representation is still learned from the natural class distribution; the weighting only changes how strongly the teacher's soft targets are imitated for each class. Ablations in Sect.~\ref{sec:ablation} also weight the CE term and change $\rho$.
+
+\smallskip\noindent\textbf{BKD baseline.} We re-implement BKD~\cite{zhang2023bkd} from its loss definition: $\mathcal{L}_{\mathrm{BKD}}=\mathrm{CE}+\tau^2\,\KL(q\Vert p^S)$ with $q\propto \omega\odot p^T$, where $\omega_c=(1-\beta)/(1-\beta^{n_c})$ and $\beta=0.9999$. The weights act on the class axis of the teacher distribution, and the two loss terms have weight $1$ (not $\alpha$ and $1-\alpha$). We use $\tau=4$ like the other KD methods, whereas the original paper uses $\tau=2$ (chosen on long-tailed CIFAR) and, on CIFAR-10, a vanilla-KD phase before switching to BKD; we use neither. We checked the loss against the arXiv version of the paper (arXiv:2104.10510) and did not use the authors' code.
+
+\begin{figure}[tb]
+\centering
+\resizebox{0.95\textwidth}{!}{%
+\begin{tikzpicture}[>=Stealth, box/.style={draw, rounded corners, align=center, font=\footnotesize, inner sep=3pt}]
+\node[box] (x) at (0,0) {Dermoscopic\\image $x$};
+\node[box] (t) at (3.3,1.0) {Teacher (frozen)\\ConvNeXt-Small};
+\node[box] (s) at (3.3,-1.0) {Student\\MobileNetV3-Large};
+\node[box] (kd) at (7.3,1.0) {$w_y\cdot\tau^{2}\,\KL(p^T\Vert p^S)$};
+\node[box] (ce) at (7.3,-1.0) {$\mathrm{CE}(z^S,y)$};
+\node[box] (y) at (10.6,0) {label $y$\\ weight $w_y\propto n_y^{-\rho}$};
+\draw[->] (x) -- (t);
+\draw[->] (x) -- (s);
+\draw[->] (t) -- (kd);
+\draw[->] (s) -- (ce);
+\draw[->] (s.north east) -- (kd.south west);
+\draw[->] (y.north west) -- (kd.east);
+\draw[->] (y.south west) -- (ce.east);
+\end{tikzpicture}}
+\caption{Class-aware KD. The teacher is frozen and fed the same augmented batch as the student. The class weight of each sample's label scales only its distillation term; the cross-entropy term is unweighted.}\label{fig:method}
+\end{figure}
+
+\section{Experimental Setup}\label{sec:setup}
+\textbf{Dataset.} HAM10000~\cite{tschandl2018,tschandl2018dv} contains 10{,}015 dermoscopic images of pigmented lesions in seven diagnostic classes, collected over 20 years at two sites (Medical University of Vienna, Austria, and a skin-cancer practice in Queensland, Australia). About 53\% of the diagnoses are histopathology-confirmed; the remainder rely on other reference standards described in the data descriptor. It is released under CC BY-NC 4.0, which suits our non-commercial academic use. We downloaded it through the Kaggle mirror of the Harvard Dataverse release. Table~\ref{tab:data} gives the class distribution. Several lesions have more than one image, identified by \texttt{lesion\_id}. We inspected sample images per class and checked for duplicate image identifiers and for lesions with conflicting labels (none found). Figure~\ref{fig:classes} shows four randomly drawn training images per class. The images differ in skin tone and colour cast (pink, orange or pale), in the size and position of the lesion, and in the presence of a dark circular border from the dermoscope; hair is visible in several images and covers much of the field in one of the basal cell carcinoma examples. Lesions of akiec and df are often diffuse and have low contrast against the surrounding skin, whereas the nevus and melanoma rows look similar to the eye (brown to black pigmented lesions), which is consistent with the frequent confusion of these two classes in Sect.~\ref{sec:results}. These observations come from 28 images only and are not a systematic audit of the data.
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=\textwidth]{figs/class_examples.pdf}
+\caption{Four randomly drawn training images per class (one column per class: akiec, bcc, bkl, df, mel, nv, vasc).}\label{fig:classes}
+\end{figure}
+
+\begin{table}[t]
+\caption{Class distribution of HAM10000 and of our lesion-level split. Rare classes (used for subset metrics) are those with less than 5\% of the training images; they are marked by $^\dagger$.}\label{tab:data}
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrr}
+\toprule
+Class & Total & Train & Val & Test & Train share\\
+\midrule
+akiec$^\dagger$ (actinic keratosis) & 327 & 222 & 53 & 52 & 3.2\%\\
+bcc (basal cell carcinoma) & 514 & 361 & 82 & 71 & 5.2\%\\
+bkl (benign keratosis) & 1099 & 772 & 160 & 167 & 11.1\%\\
+df$^\dagger$ (dermatofibroma) & 115 & 71 & 24 & 20 & 1.0\%\\
+mel (melanoma) & 1113 & 773 & 173 & 167 & 11.1\%\\
+nv (melanocytic nevus) & 6705 & 4683 & 1{,}018 & 1{,}004 & 67.1\%\\
+vasc$^\dagger$ (vascular lesion) & 142 & 99 & 22 & 21 & 1.4\%\\
+\midrule
+Total & 10015 & 6981 & 1532 & 1502 & 100\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\smallskip\noindent\textbf{Split and leakage control.} We split by \texttt{lesion\_id}, stratified by class, with seed 42 and about 70/15/15 proportions, so that images of the same lesion never appear in different splits; we verified by assertion that no lesion occurs in more than one split. The metadata contain no patient identifier, so two lesions of the same patient may fall into different splits (see Limitations). Normalisation uses the ImageNet statistics of the pretrained backbones, not statistics fitted on our data. Class weights use training counts only. The validation set is used for early stopping and checkpoint selection; the test set is evaluated once per run, with the selected checkpoint. The teacher is trained on the training split only, and distillation uses only training images.
+
+\smallskip\noindent\textbf{Preprocessing and augmentation.} All images are first resized once to $256\times256$ (bicubic) and cached, to speed up data loading; this is identical for every method. Training uses random resized crops to $224\times224$ (scale $0.7$--$1.0$), horizontal and vertical flips, rotation up to $30^\circ$ and mild colour jitter (brightness and contrast $0.15$, saturation $0.1$, hue $0.02$). Dermoscopic images have no canonical orientation, so flips and rotations preserve the label; the jitter is kept mild because colour is diagnostic. Evaluation resizes to $224\times224$.
+
+\smallskip\noindent\textbf{Models.} The student is MobileNetV3-Large~\cite{howard2019} (4.21M parameters with the 7-class head) and the teacher is ConvNeXt-Small~\cite{liu2022} (49.46M parameters), both from \texttt{timm}~\cite{wightman2019} with ImageNet-pretrained weights~\cite{deng2009} (the \texttt{timm} default tags \path{mobilenetv3_large_100.ra_in1k} and \path{convnext_small.in12k_ft_in1k}; the latter was pretrained on ImageNet-12k and fine-tuned on ImageNet-1k), fully fine-tuned, with dropout $0.2$ before the classifier.
+
+\smallskip\noindent\textbf{Training protocol.} Everything is implemented in PyTorch~\cite{paszke2019}. We use AdamW~\cite{loshchilov2019} with weight decay $0.01$; learning rate $10^{-3}$ (student) and $10^{-4}$ (teacher); two warm-up epochs followed by cosine decay~\cite{loshchilov2017}; gradient clipping at $1.0$; mixed precision~\cite{micikevicius2018}. Students: batch size $32$, at most $30$ epochs. The teacher: batch size $8$ (memory limit of our GPU), at most $20$ epochs. For all models we stop when validation macro-F1 has not improved for $5$ epochs and keep the best checkpoint. The KD hyper-parameters $\alpha=0.5$, $\tau=4$ and $\rho=0.5$ were fixed in advance and were not tuned on any split. All student methods share this budget. Seeds $0,1,2$ are used for every student method; the teacher is a single run (seed 0), shared by all KD methods. All reported runs were executed on one machine (one NVIDIA GeForce RTX 4050 Laptop GPU with 6\,GB memory; Python 3.13.0, PyTorch 2.14.1 (CUDA 12.6) and timm 1.0.31, as recorded in each result file).
+
+\smallskip\noindent\textbf{Compared methods.} (1) Teacher (reference). Students: (2) cross-entropy (CE), the unmodified base model; (3) class-weighted CE with $\rho=0.5$; (4) plain KD; (5) BKD (our re-implementation); (6) class-aware KD (ours).
+
+\smallskip\noindent\textbf{Metrics.} The primary metric is \emph{macro-F1} (higher is better), which gives each class equal weight and exposes weak minority-class performance that accuracy hides. Supporting metrics are balanced accuracy (mean per-class recall), per-class recall, and two \emph{rare-class} metrics, the mean F1 and mean recall over akiec, df and vasc, a subset defined before any test result was inspected (classes with under 5\% of the training set). Limitations of the metrics: the rare classes have only about 20 test images each for df and vasc, so a single image changes their recall by about $0.05$; macro-F1 treats all errors alike, whereas in practice missing a melanoma is costlier than a false alarm; and none of the metrics assesses probability calibration. All methods are scored by the same function on the same test split. The test split is evaluated once per run, with the checkpoint selected on validation macro-F1; no choice in this paper was made on test results.
+
+\smallskip\noindent\textbf{Efficiency measurement.} We report parameters, checkpoint size, median latency over 100 timed forward passes after warm-up (batch sizes 1 and 32, fp32 and mixed precision on the GPU; batch size 1 on CPU with 4 threads), throughput and peak GPU memory, at $224\times224$ input, using \texttt{scripts/benchmark.py}, on an otherwise idle machine. The GPU is the one above, with 30 warm-up passes; the models are built without pretrained weights because latency does not depend on the weights.
+
+\section{Results and Analysis}\label{sec:results}
+\subsection{Main comparison}
+Table~\ref{tab:main} shows the main results; Table~\ref{tab:perclass} shows per-class recall. All numbers are means $\pm$ sample standard deviation over three seeds; the teacher has one run.
+
+\begin{table}[t]
+\caption{Main results on the test split (validation macro-F1 in the first column). Rare = akiec, df, vasc. Best student value per column in bold. Mean $\pm$ std over 3 seeds; teacher: 1 run. All students have 4.2M parameters, the teacher 49.5M.}\label{tab:main}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+Method & Val F1 & Test F1 & Bal.\ acc. & Rare F1 & Rare recall\\
+\midrule
+Teacher (ConvNeXt-S) & 0.710 & 0.711 & 0.676 & 0.693 & 0.624\\
+\midrule
+\multicolumn{6}{l}{\emph{Students (MobileNetV3-L)}}\\
+CE & ${0.705}{\pm}{0.019}$ & ${0.698}{\pm}{0.025}$ & ${0.679}{\pm}{0.045}$ & ${0.701}{\pm}{0.055}$ & ${0.671}{\pm}{0.101}$\\
+Weighted CE & ${0.722}{\pm}{0.014}$ & ${0.695}{\pm}{0.005}$ & ${0.694}{\pm}{0.027}$ & ${0.688}{\pm}{0.007}$ & ${0.690}{\pm}{0.036}$\\
+Plain KD & ${0.732}{\pm}{0.013}$ & ${0.720}{\pm}{0.024}$ & ${0.704}{\pm}{0.025}$ & ${0.729}{\pm}{0.043}$ & ${0.716}{\pm}{0.021}$\\
+BKD (re-impl.) & ${0.628}{\pm}{0.012}$ & ${0.599}{\pm}{0.018}$ & ${0.696}{\pm}{0.008}$ & ${0.524}{\pm}{0.010}$ & $\mathbf{0.817\pm0.043}$\\
+Class-aware KD (ours) & $\mathbf{0.743\pm0.003}$ & $\mathbf{0.749\pm0.021}$ & $\mathbf{0.733\pm0.018}$ & $\mathbf{0.763\pm0.038}$ & ${0.735}{\pm}{0.038}$\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[t]
+\caption{Per-class test recall, mean over 3 seeds (teacher: 1 run). Classes marked $^\dagger$ are the pre-defined rare classes.}\label{tab:perclass}
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccccc}
+\toprule
+Method & akiec$^\dagger$ & bcc & bkl & df$^\dagger$ & mel & nv & vasc$^\dagger$\\
+\midrule
+Teacher & 0.654 & 0.761 & 0.557 & 0.600 & 0.605 & 0.935 & 0.619\\
+CE & 0.635 & 0.779 & 0.523 & 0.600 & 0.503 & 0.938 & 0.778\\
+Weighted CE & 0.724 & 0.770 & 0.533 & 0.583 & 0.575 & 0.913 & 0.762\\
+Plain KD & 0.692 & 0.742 & 0.543 & 0.600 & 0.555 & 0.942 & 0.857\\
+BKD (re-impl.) & 0.731 & 0.746 & 0.411 & 0.817 & 0.457 & 0.808 & 0.905\\
+Class-aware KD & 0.699 & 0.775 & 0.597 & 0.650 & 0.629 & 0.928 & 0.857\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\smallskip\noindent\textbf{Class-aware KD is best, with a consistent paired gain over plain KD.} Class-aware KD improves test macro-F1 over plain KD by $0.029$ on average and by about $0.03$ in each of the three paired seeds (Table~\ref{tab:seeds}); balanced accuracy improves by $0.029$ and validation macro-F1 is higher as well. The seed-to-seed standard deviations ($\approx0.02$) are of the same size as the average gap, but the paired differences are far more stable than the spread suggests, and all three point the same way. With three seeds, one teacher and one split, we regard this as consistent evidence for the hypothesis, not as a statistical proof.
+
+\begin{table}[t]
+\caption{Per-seed test macro-F1 of plain and class-aware KD (same seed = same data order and head initialisation).}\label{tab:seeds}
+\centering\small
+\begin{tabular}{lccc}
+\toprule
+Seed & 0 & 1 & 2\\
+\midrule
+Plain KD & 0.719 & 0.744 & 0.696\\
+Class-aware KD & 0.750 & 0.769 & 0.728\\
+Difference & $+0.031$ & $+0.025$ & $+0.031$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\smallskip\noindent\textbf{Distillation helps; class weighting of the CE loss alone does not.} Plain KD improves macro-F1 over CE by $0.022$, while class-weighted CE gives no gain ($0.695$ against $0.698$). Weighting the CE loss shifts decisions toward some rare classes (higher recall on akiec and mel, lower on nv; Table~\ref{tab:perclass}) without improving F1; the per-class precision averaged over seeds supports this: weighted CE has lower precision than CE on akiec ($0.557$ vs.\ $0.611$), df ($0.645$ vs.\ $0.701$), mel ($0.580$ vs.\ $0.595$) and vasc ($0.929$ vs.\ $0.944$), so the extra recall is paid for with more false alarms.
+
+\smallskip\noindent\textbf{Where the gain comes from.} Relative to plain KD, class-aware KD raises recall on mel ($+0.074$), bkl ($+0.054$), df ($+0.050$) and bcc ($+0.033$), is about equal on akiec ($+0.007$) and vasc ($0.000$), and loses slightly on nv ($-0.014$). Part of the improvement is therefore on non-rare classes. On the pre-defined rare subset, F1 is higher ($0.763$ against $0.729$), but the seed standard deviation ($0.04$) is as large as the gap, and with about 20 test images in df and vasc, a recall difference of $0.05$ is roughly one image. We therefore do \emph{not} claim a reliable rare-class gain; the supported claim is an overall macro-F1 and balanced-accuracy gain.
+
+\smallskip\noindent\textbf{The students match or exceed this teacher.} The class-aware student (0.749) and the plain-KD student (0.720) both exceed the teacher's test macro-F1 (0.711) with $11.7\times$ fewer parameters. This should not be read as KD beating a strong teacher: the teacher is a single run, early-stopped at epoch 9, trained with batch size 8, and weak on the rare classes (rare-class recall $0.624$). 
+
+\smallskip\noindent\textbf{BKD does not transfer to this setting as it is.} Our re-implementation of BKD has the highest rare-class recall ($0.817$; df $0.817$, vasc $0.905$) and a balanced accuracy ($0.696$) close to plain KD, but the lowest macro-F1 ($0.599$) and rare-class F1 ($0.524$). It over-corrects: recall on nv falls to $0.808$, on bkl to $0.411$ and on mel to $0.457$, so many frequent-class images are assigned to rare classes and the precision of the rare classes drops. A likely reason, which we did not test, is the strength of the weights: with $\beta=0.9999$ the effective-number weights are close to inverse frequency, about $53$ times larger for df than for nv, so BKD acts like our $\rho=1$ variant, but on the class axis of the teacher distribution and with unit loss weights instead of $\alpha=0.5$. Two cautions apply. First, this is our re-implementation from the loss definition, with $\tau=4$ (the paper uses $\tau=2$) and $\beta=0.9999$ fixed in advance, not the authors' code or tuned settings, and BKD was proposed for long-tailed natural-image benchmarks with same-architecture teachers; a tuned BKD might do better. Second, we cannot say whether it is the position of the weights or only their strength that explains the difference. The result therefore shows that an untuned BKD is not a safe default here, not that class-aware KD beats BKD in general.
+
+\subsection{Ablations}\label{sec:ablation}
+Table~\ref{tab:ablation} isolates the components of class-aware KD, all with three seeds and the same budget.
+\begin{table}[t]
+\caption{Ablation of class-aware KD (test, mean $\pm$ std over 3 seeds). KD$_w$ / CE$_w$: class weights applied to the distillation / cross-entropy term. All rows use seeds 0, 1, 2.}\label{tab:ablation}
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccc}
+\toprule
+Variant & KD$_w$ & CE$_w$ & $\rho$ & Test F1 & Rare F1\\
+\midrule
+Plain KD & -- & -- & -- & $0.720\pm0.024$ & $0.729\pm0.043$\\
+Weights on CE term only & -- & \checkmark & 0.5 & $0.714\pm0.042$ & $0.709\pm0.059$\\
+Class-aware KD (default) & \checkmark & -- & 0.5 & $0.749\pm0.021$ & $0.763\pm0.038$\\
+Weights on both terms & \checkmark & \checkmark & 0.5 & $0.698\pm0.028$ & $0.685\pm0.035$\\
+Stronger weights & \checkmark & -- & 1.0 & $0.717\pm0.042$ & $0.729\pm0.058$\\
+\bottomrule
+\end{tabular}
+\end{table}
+The first ablation matters most: if weighting only the CE term (with unweighted distillation) matched class-aware KD, the benefit could not be attributed to weighting the distillation term. The result is clear on one point: putting the class weights on the CE term, alone ($0.714$) or together with the KD term ($0.698$), does not beat plain KD ($0.720$), in line with the weighted-CE baseline. Only weights on the KD term with an unweighted CE term lift the score above plain KD. In the paired comparison, the default beats the CE-only variant in all three seeds, and the both-terms and $\rho=1$ variants in two of three seeds (seed 2 is the exception for both). The variants have a seed standard deviation of about $0.03$--$0.04$, as large as the gaps to the default, so the ablation supports ``weight the KD term, not the CE term'' but does not show that $\rho=0.5$ is optimal. Stronger weights ($\rho=1$) give a higher rare-class recall ($0.753$ against $0.735$) but no better macro-F1, which suggests that heavier weights trade precision for recall, as weighted CE does. We did not tune $\rho$; the sensitivity to it is an open point.
+
+\subsection{Efficiency}
+\begin{table}[t]
+\caption{Efficiency of student and teacher (input $224\times224$, fp32). Median over 100 passes on the laptop GPU and on the CPU (4 threads); ckpt = checkpoint size; bs = batch size.}\label{tab:eff}
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrr}
+\toprule
+Model & Params & Ckpt (MB) & GPU ms, bs 1 & GPU img/s, bs 32 & CPU ms, bs 1\\
+\midrule
+Student & 4.21M & 16.3 & 14.6 & 1516 & 20.2\\
+Teacher & 49.46M & 188.8 & 16.6 & 180 & 182.1\\
+\bottomrule
+\end{tabular}
+\end{table}
+The student is $11.7\times$ smaller on disk and, for batch size 32 in fp32, $8.4\times$ faster ($1516$ against $180$ images/s) with $2.2\times$ less peak GPU memory ($288$ against $622$\,MB); on the CPU at batch size 1 it is $9.0\times$ faster. At batch size 1 on the GPU the gap is small ($14.6$ against $16.6$\,ms, $\times1.1$), because such small inputs are limited by kernel-launch overhead rather than by compute, and the student's 90th-percentile latency ($30.8$\,ms) shows that this measurement is noisy on a laptop GPU. With mixed precision at batch size 1 the teacher was slower than in fp32 ($26.9$ against $16.6$\,ms), so we report fp32 in Table~\ref{tab:eff}. Because the class-aware student also has a higher test macro-F1 than the teacher ($0.749$ against $0.711$; see the caveats above), there is no quality cost to report for this teacher; against a stronger teacher a trade-off may appear.
+
+\subsection{Error analysis}
+Figure~\ref{fig:cm} shows the row-normalised confusion matrices of plain and class-aware KD, summed over the three seeds. The dominant error of both students is the confusion of melanoma and benign keratosis with melanocytic nevus: $33\%$ of melanomas and $26\%$ of benign keratoses are predicted as nevus by plain KD. Class-aware KD reduces these two rates to $30\%$ and $20\%$ and raises the share of nevi predicted as melanoma only slightly ($+1.0$ percentage point), which fits the higher melanoma and bkl recall in Table~\ref{tab:perclass}. The remaining confusions are unchanged: df is mistaken for akiec in $15\%$ of cases, and akiec is split between bcc and bkl. Melanoma that is read as nevus is the clinically most costly error and stays above $29\%$ for both methods, so neither student is close to a usable screening tool. Figure~\ref{fig:err} shows examples for seed 0, chosen by a rule fixed beforehand and not by eye: the three melanomas that class-aware KD labels as nevus with the highest confidence, and the three melanomas that it classifies correctly but plain KD misses with the highest class-aware confidence. Both students assign the three failures to nevus with a confidence of $1.00$. In the first, a small dark lesion with blue-black spots lies in a field covered with hair; in the second, a dark brown-black lesion with a fringed border lies on skin with a strong pink colour cast; the third is a small, light-brown lesion on a field with many freckle-like spots and a few air bubbles. We cannot tell from three images why the model fails. The three corrected cases are large lesions with several shades and irregular borders: one of them consists of several separate pigmented patches with a blue-grey area, one has a pale, patchy light-brown surface, and one has a scalloped dark-brown outline with small satellite spots. This suggests, without proving it, that the remaining errors concentrate on small lesions and on images with hair or colour artefacts, and the confidence of $1.00$ on wrong predictions shows that the softmax output cannot be used to flag them; we did not measure calibration. These six images are a small, rule-selected sample, not a representative one.
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=\textwidth]{figs/confusion.pdf}
+\caption{Row-normalised test confusion matrices summed over seeds 0--2.}\label{fig:cm}
+\end{figure}
+
+\begin{figure}[tb]
+\centering
+\begin{minipage}[t]{0.32\textwidth}\centering
+\includegraphics[width=\linewidth]{figs/ISIC_0033027.jpg}\\[-1pt]
+{\scriptsize\texttt{ISIC\_0033027}\\ CA-KD: nv (1.00); KD: nv (1.00)}
+\end{minipage}\hfill\begin{minipage}[t]{0.32\textwidth}\centering
+\includegraphics[width=\linewidth]{figs/ISIC_0028760.jpg}\\[-1pt]
+{\scriptsize\texttt{ISIC\_0028760}\\ CA-KD: nv (1.00); KD: nv (1.00)}
+\end{minipage}\hfill\begin{minipage}[t]{0.32\textwidth}\centering
+\includegraphics[width=\linewidth]{figs/ISIC_0032653.jpg}\\[-1pt]
+{\scriptsize\texttt{ISIC\_0032653}\\ CA-KD: nv (1.00); KD: nv (1.00)}
+\end{minipage}
+
+\medskip
+\begin{minipage}[t]{0.32\textwidth}\centering
+\includegraphics[width=\linewidth]{figs/ISIC_0033878.jpg}\\[-1pt]
+{\scriptsize\texttt{ISIC\_0033878}\\ CA-KD: mel (0.99); KD: bkl (0.98)}
+\end{minipage}\hfill\begin{minipage}[t]{0.32\textwidth}\centering
+\includegraphics[width=\linewidth]{figs/ISIC_0032750.jpg}\\[-1pt]
+{\scriptsize\texttt{ISIC\_0032750}\\ CA-KD: mel (0.97); KD: nv (0.80)}
+\end{minipage}\hfill\begin{minipage}[t]{0.32\textwidth}\centering
+\includegraphics[width=\linewidth]{figs/ISIC_0034049.jpg}\\[-1pt]
+{\scriptsize\texttt{ISIC\_0034049}\\ CA-KD: mel (0.95); KD: bkl (0.56)}
+\end{minipage}
+\caption{True-melanoma test images, seed 0. Top row: the three most confident failures of class-aware KD (CA-KD), predicted as nevus. Bottom row: melanomas that CA-KD classifies correctly and plain KD (KD) misses. Below each image: identifier, predicted class and softmax confidence of both models.}\label{fig:err}
+\end{figure}
+
+\section{Limitations}
+\begin{itemize}
+\item \textbf{One teacher, three seeds, one split.} All KD students distil from a single teacher run. The seed spread is of the same order as several of the differences we report, and we did not use cross-validation. The teacher was early-stopped at epoch 9 and is not a strong ceiling.
+\item \textbf{Rare classes are tiny.} df and vasc have about 20 test images each; their per-class numbers are noisy, and the rare-class conclusions are weaker than the overall ones.
+\item \textbf{Leakage risk that we could not remove.} The data have no patient identifier; lesions of the same patient may appear in different splits. HAM10000 also comes from two sites, and we have no external test set, so generalisation to other devices or populations is not tested.
+\item \textbf{Fixed hyper-parameters.} $\alpha$, $\tau$ and $\rho$ were fixed in advance; the ablations report variants but we did not tune on them. The patience-5 stopping rule is a fixed budget: one class-aware KD run (seed 1) trained for all $30$ epochs without early stopping and had its best validation epoch at $29$, so a longer budget might change the absolute numbers.
+\item \textbf{Unreported early attempts.} The first attempt to run the KD methods crashed because of a wrong argument order in the loss call; it was fixed before any KD result was produced, and all reported runs use the corrected code. Earlier exploratory runs on other hardware were not kept and are not reported, so that all reported results come from one machine and one code version.
+\item \textbf{Hardware non-determinism.} Mixed-precision training on GPUs is not bit-reproducible, so re-running a seed gives similar but not identical numbers.
+\item \textbf{Clinical relevance.} Macro-F1 does not reflect the different costs of errors; the models are research prototypes and are not validated for clinical use.
+\end{itemize}
+
+\section{Conclusion}
+In a controlled comparison on HAM10000, weighting the distillation term by class gave a compact MobileNetV3 student a higher macro-F1 than plain KD in all three paired seeds ($0.749$ against $0.720$), and higher than cross-entropy training and class-weighted cross-entropy, with $11.7\times$ fewer parameters than the ConvNeXt-Small teacher. The idea is close to existing balanced-distillation work, so the contribution is the careful evaluation and the ablations; the effect on the three rarest classes themselves is not statistically resolved with our test-set size. The ablations show that the weights must act on the distillation term, not on the cross-entropy term; an untuned re-implementation of BKD over-predicts the rare classes and has a much lower macro-F1; and the student is $8$--$9\times$ faster than the teacher on a CPU and for large GPU batches. Future work includes several teachers, patient-level splits, an external test set and cost-sensitive metrics.
+
+\subsubsection*{Code availability.}
+The code, configurations, per-run result files and instructions for obtaining the data and the trained checkpoints are in the submitted code archive (see its \texttt{README.md}).
+
+\subsubsection*{Disclosure of AI assistance.}
+An AI assistant (Claude, Anthropic) was used to help debug the code, to draft and edit parts of this report, and to help summarise the saved result files. The authors ran all experiments, checked every reported number against the saved result files, and take responsibility for all claims and references.
+
+\bibliographystyle{splncs04}
+\bibliography{references}
+
+\end{document}

@@ -1,0 +1,70 @@
+\relax 
+\citation{tschandl2018}
+\citation{buda2018}
+\citation{hinton2015}
+\@writefile{toc}{\contentsline {title}{Class-Aware Knowledge Distillation for Imbalanced Skin-Lesion Classification with a Compact Student}{1}{}\protected@file@percent }
+\@writefile{toc}{\authcount {2}}
+\@writefile{toc}{\contentsline {author}{Tran Le Duc An \and Pham Xuan Bac}{1}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{}\protected@file@percent }
+\citation{zhang2023bkd}
+\citation{tschandl2018}
+\citation{codella2019}
+\citation{cui2019}
+\citation{lin2017}
+\citation{buda2018}
+\citation{hinton2015}
+\citation{zhang2023bkd}
+\citation{kim2025ltkd}
+\citation{he2021dive}
+\citation{ju2021}
+\citation{wang2022ssdkd}
+\citation{islam2024kdskin}
+\@writefile{toc}{\contentsline {section}{\numberline {2}Related Work}{2}{}\protected@file@percent }
+\newlabel{sec:related}{{2}{2}{}{section.2}{}}
+\citation{hinton2015}
+\citation{zhang2023bkd}
+\@writefile{toc}{\contentsline {section}{\numberline {3}Method}{3}{}\protected@file@percent }
+\newlabel{sec:method}{{3}{3}{}{section.3}{}}
+\citation{tschandl2018,tschandl2018dv}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Class-aware KD. The teacher is frozen and fed the same augmented batch as the student. The class weight of each sample's label scales only its distillation term; the cross-entropy term is unweighted.}}{4}{}\protected@file@percent }
+\newlabel{fig:method}{{1}{4}{}{figure.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4}Experimental Setup}{4}{}\protected@file@percent }
+\newlabel{sec:setup}{{4}{4}{}{section.4}{}}
+\citation{howard2019}
+\citation{liu2022}
+\citation{wightman2019}
+\citation{deng2009}
+\citation{paszke2019}
+\citation{loshchilov2019}
+\citation{loshchilov2017}
+\citation{micikevicius2018}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Four randomly drawn training images per class (one column per class: akiec, bcc, bkl, df, mel, nv, vasc).}}{5}{}\protected@file@percent }
+\newlabel{fig:classes}{{2}{5}{}{figure.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Class distribution of HAM10000 and of our lesion-level split. Rare classes (used for subset metrics) are those with less than 5\% of the training images; they are marked by $^\dagger $.}}{6}{}\protected@file@percent }
+\newlabel{tab:data}{{1}{6}{}{table.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Main results on the test split (validation macro-F1 in the first column). Rare = akiec, df, vasc. Best student value per column in bold. Mean $\pm $ std over 3 seeds; teacher: 1 run. All students have 4.2M parameters, the teacher 49.5M.}}{7}{}\protected@file@percent }
+\newlabel{tab:main}{{2}{7}{}{table.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Per-class test recall, mean over 3 seeds (teacher: 1 run). Classes marked $^\dagger $ are the pre-defined rare classes.}}{7}{}\protected@file@percent }
+\newlabel{tab:perclass}{{3}{7}{}{table.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Results and Analysis}{7}{}\protected@file@percent }
+\newlabel{sec:results}{{5}{7}{}{section.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Main comparison}{7}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Per-seed test macro-F1 of plain and class-aware KD (same seed = same data order and head initialisation).}}{8}{}\protected@file@percent }
+\newlabel{tab:seeds}{{4}{8}{}{table.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Ablation of class-aware KD (test, mean $\pm $ std over 3 seeds). KD$_w$ / CE$_w$: class weights applied to the distillation / cross-entropy term. All rows use seeds 0, 1, 2.}}{9}{}\protected@file@percent }
+\newlabel{tab:ablation}{{5}{9}{}{table.5}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Efficiency of student and teacher (input $224\times 224$, fp32). Median over 100 passes on the laptop GPU and on the CPU (4 threads); ckpt = checkpoint size; bs = batch size.}}{9}{}\protected@file@percent }
+\newlabel{tab:eff}{{6}{9}{}{table.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Ablations}{9}{}\protected@file@percent }
+\newlabel{sec:ablation}{{5.2}{9}{}{subsection.5.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Efficiency}{9}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4}Error analysis}{10}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6}Limitations}{10}{}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Row-normalised test confusion matrices summed over seeds 0--2.}}{11}{}\protected@file@percent }
+\newlabel{fig:cm}{{3}{11}{}{figure.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {7}Conclusion}{11}{}\protected@file@percent }
+\bibstyle{splncs04}
+\bibdata{references}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces True-melanoma test images, seed 0. Top row: the three most confident failures of class-aware KD (CA-KD), predicted as nevus. Bottom row: melanomas that CA-KD classifies correctly and plain KD (KD) misses. Below each image: identifier, predicted class and softmax confidence of both models.}}{12}{}\protected@file@percent }
+\newlabel{fig:err}{{4}{12}{}{figure.4}{}}
+\gdef \@abspage@last{12}
